@@ -1235,6 +1235,7 @@ fn ai(l: &mut List) {
     let mut ways = vec![(tr("Off"), Claude::Off), (tr("App"), Claude::App), ("Claude Code", Claude::Code)];
     ways.retain(|w| w.1 != Claude::App || st.found.claude);
     l.choose("Claude", sub, &ways.into_iter().map(|(n, c)| (n.to_string(), now == c, Act::Claude(c))).collect::<Vec<_>>());
+    l.note(tr("External CLI queries require an explicitly pinned executable and SHA-256 (see the hardening guide)."));
     l.toggle(tr("Ask Claude Code for its limits"), &asked(st.found.asked[Who::Claude as usize], Who::Claude), cfg.ai.claude && cfg.ai.ask_claude, |c| {
         c.ai.ask_claude = !(c.ai.claude && c.ai.ask_claude);
         c.ai.claude |= c.ai.ask_claude;
@@ -1367,14 +1368,13 @@ fn about(l: &mut List) {
     let title = format!("{} {}", tr("Version"), Version::own());
     let last = || u.looked.map_or(String::new(), |t| tr("looked at {}").replace("{}", &st.clock(minutes(t))));
     match (&u.stage, u.newer()) {
-        (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
         (_, Some(r)) => l.button(&title, &tr("Smooth {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
         (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
         (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
         (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),
         (Stage::Rest, None) => l.button(&title, "", tr("Look for a new one"), Act::LookForUpdate),
     }
-    l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
+    l.toggle(tr("Look for new versions"), tr("Checks upstream releases only. This fork does not install updates."), cfg.general.updates, |c| c.general.updates ^= true);
     l.note(tr("Free software under the GPL 3.0 licence. An independent project, not connected with Microsoft."));
     l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
 }

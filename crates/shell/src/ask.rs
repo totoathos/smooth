@@ -102,8 +102,8 @@ pub fn ask(who: Who, seen: Option<i64>, by: Audience) -> bool {
         m.at = Some(now);
     }
     let answer = match who {
-        Who::Claude => find_claude().and_then(|exe| claude(&exe, &util::data_dir(), PATIENCE)),
-        Who::Codex => find_codex().ok_or(Outcome::Missing).and_then(|exe| codex(&exe, &util::data_dir(), PATIENCE)),
+        Who::Claude => find_claude().and_then(|exe| claude(&exe.path, &util::data_dir(), PATIENCE)),
+        Who::Codex => find_codex().ok_or(Outcome::Missing).and_then(|exe| codex(&exe.path, &util::data_dir(), PATIENCE)),
     };
     MEMORY[who as usize].lock().unwrap().heard(answer);
     true
@@ -148,84 +148,48 @@ fn codex(exe: &Path, dir: &Path, time: Duration) -> Result<Report, Outcome> {
     done.ok().and(answer).ok_or(Outcome::Silent)
 }
 
-/// The newest Claude Code on this computer.
-fn find_claude() -> Result<PathBuf, Outcome> {
-    newest(claude_places(), |p| {
-        let says = |what| smooth_platform::wins::says(&p.to_string_lossy(), what);
-        // The Claude app is called `claude.exe` too, and would open a window.
-        says("ProductName").filter(|n| n == "Claude Code").and_then(|_| version(&says("ProductVersion")?))
-    })
+/// Only execute a binary explicitly pinned by path and SHA-256. Do not discover programs in PATH,
+/// extensions or writable npm directories. The pin must come from a source the user verified.
+struct Pinned {
+    path: PathBuf,
+    // Hold the file open without write/delete sharing while the CLI runs.
+    _file: std::fs::File,
 }
-fn newest(all: Vec<PathBuf>, about: impl Fn(&Path) -> Option<Version>) -> Result<PathBuf, Outcome> {
-    let (v, p) = all.into_iter().filter_map(|p| Some((about(&p)?, p))).max_by_key(|x| x.0).ok_or(Outcome::Missing)?;
-    if v >= OLDEST {
-        Ok(p)
-    } else {
+fn pinned(name: &str) -> Option<Pinned> {
+    use std::io::Read;
+    use std::os::windows::fs::OpenOptionsExt;
+    const MAX: u64 = 256 << 20;
+    let path = PathBuf::from(std::env::var_os(format!("SMOOTH_{name}_EXE"))?);
+    let expected = std::env::var(format!("SMOOTH_{name}_SHA256")).ok()?;
+    if !path.is_absolute() || !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) || expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let path = path.canonicalize().ok()?;
+    let file = std::fs::OpenOptions::new().read(true).share_mode(1).open(&path).ok()?;
+    let mut bytes = Vec::new();
+    (&file).take(MAX + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.is_empty() || bytes.len() as u64 > MAX || !util::sha256(&bytes).eq_ignore_ascii_case(&expected) {
+        return None;
+    }
+    Some(Pinned { path, _file: file })
+}
+
+fn find_claude() -> Result<Pinned, Outcome> {
+    let p = pinned("CLAUDE").ok_or(Outcome::Missing)?;
+    let says = |what| smooth_platform::wins::says(&p.path.to_string_lossy(), what);
+    let v = says("ProductName").filter(|n| n == "Claude Code").and_then(|_| version(&says("ProductVersion")?)).ok_or(Outcome::Missing)?;
+    if v < OLDEST {
         Err(Outcome::Old)
+    } else {
+        Ok(p)
     }
 }
 fn version(s: &str) -> Option<Version> {
     let mut n = s.split('.').map(|n| n.trim().parse().ok());
     Some([n.next()??, n.next()??, n.next()??])
 }
-
-fn var(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute())
-}
-fn list(dir: PathBuf) -> impl Iterator<Item = PathBuf> {
-    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path())
-}
-fn named(p: &Path, start: &str) -> bool {
-    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(start))
-}
-/// Where programs for the terminal are, those of npm too.
-fn commands() -> Vec<PathBuf> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).filter(|d| d.is_absolute()).collect();
-    dirs.extend(var("USERPROFILE").map(|h| h.join(r".local\bin")));
-    dirs.extend(var("APPDATA").map(|d| d.join("npm")));
-    dirs
-}
-/// The folders of an extension for VS Code, and for whatever is made from that.
-fn extensions(start: &str) -> Vec<PathBuf> {
-    let editors = var("USERPROFILE").into_iter().flat_map(list).filter(|p| named(p, "."));
-    editors.flat_map(|e| list(e.join("extensions"))).filter(|p| named(p, start)).collect()
-}
-fn claude_places() -> Vec<PathBuf> {
-    // npm puts a script on the path. The program it starts lies next to it.
-    let mut all: Vec<PathBuf> = commands().iter().flat_map(|d| [d.join("claude.exe"), d.join(r"node_modules\@anthropic-ai\claude-code\bin\claude.exe")]).collect();
-    all.extend(extensions("anthropic.claude-code-").iter().map(|p| p.join(r"resources\native-binary\claude.exe")));
-    // The Claude app brings one of its own, in a folder for its version and there perhaps in one more.
-    let editions = var("LOCALAPPDATA").into_iter().flat_map(|l| {
-        let packages = list(l.join("Packages")).filter(|p| named(p, "Claude_")).map(|p| p.join(r"LocalCache\Roaming\Claude"));
-        list(l.join("Claude-Data")).chain(packages).collect::<Vec<_>>()
-    });
-    for version in editions.chain(var("APPDATA").map(|d| d.join("Claude"))).flat_map(|d| list(d.join("claude-code"))) {
-        all.extend(list(version.clone()).map(|d| d.join("claude.exe")));
-        all.push(version.join("claude.exe"));
-    }
-    all.retain(|p| p.is_file());
-    all
-}
-/// The Codex that was installed last. Its file does not say which version it is.
-fn find_codex() -> Option<PathBuf> {
-    let mut all: Vec<PathBuf> = commands().iter().map(|d| d.join("codex.exe")).filter(|p| p.is_file()).collect();
-    // npm and the extensions keep one for each kind of processor, some folders down.
-    for root in commands().iter().map(|d| d.join(r"node_modules\@openai")).chain(extensions("openai.chatgpt-").iter().map(|p| p.join("bin"))) {
-        below(root, 8, &mut all);
-    }
-    all.into_iter().filter_map(|p| Some((p.metadata().ok()?.modified().ok()?, p))).max().map(|x| x.1)
-}
-fn below(dir: PathBuf, deep: u32, found: &mut Vec<PathBuf>) {
-    for p in list(dir) {
-        if p.is_dir() {
-            if deep > 0 {
-                below(p, deep - 1, found);
-            }
-        } else if p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("codex.exe")) {
-            found.push(p);
-        }
-    }
+fn find_codex() -> Option<Pinned> {
+    pinned("CODEX")
 }
 
 #[cfg(test)]
@@ -249,11 +213,9 @@ mod tests {
         assert!(!due(Some(0), Outcome::Spent, None, Audience::Panel), "never again");
     }
     #[test]
-    fn takes_the_newest_program_that_knows_the_question() {
-        let of = |all: &[&str]| newest(all.iter().map(PathBuf::from).collect(), |p| version(p.to_str()?));
-        assert_eq!(of(&["2.1.99", "2.1.358.0", "2.1.217"]), Ok("2.1.358.0".into()));
-        assert_eq!((of(&["2.1.168", "1.9.999"]), of(&["2.1.169"])), (Err(Outcome::Old), Ok("2.1.169".into())));
-        assert_eq!((of(&[]), of(&["", "2.1", "2.x.400"])), (Err(Outcome::Missing), Err(Outcome::Missing)));
+    fn parses_claude_version() {
+        assert_eq!(version("2.1.358.0"), Some([2, 1, 358]));
+        assert_eq!(version("2.x.400"), None);
     }
     /// A program that does this, in a folder of its own.
     fn fake(name: &str, script: &str) -> (PathBuf, PathBuf) {
@@ -313,14 +275,7 @@ Start-Sleep 300"#;
         let _ = std::fs::remove_dir_all(dir);
     }
     #[test]
-    fn finds_codex_some_folders_down() {
-        let (_, dir) = fake("below", "");
-        let deep = dir.join(r"codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\codex");
-        std::fs::create_dir_all(&deep).unwrap();
-        std::fs::write(deep.join("codex.exe"), "x").unwrap();
-        let mut found = vec![];
-        below(dir.clone(), 8, &mut found);
-        assert_eq!(found, [deep.join("codex.exe")]);
-        let _ = std::fs::remove_dir_all(dir);
+    fn no_implicit_binary_discovery() {
+        assert!(pinned("NONEXISTENT_TEST_PIN").is_none());
     }
 }

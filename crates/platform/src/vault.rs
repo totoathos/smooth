@@ -8,10 +8,12 @@ use windows::Win32::Security::Cryptography::*;
 /// In front of everything sealed. Whatever comes without it is read as it is.
 const MARK: &[u8] = b"Smooth sealed 1\n";
 
-/// Not in a folder somebody chose: that may be on a stick, and another computer does not have the key.
-pub fn seal(plain: Vec<u8>) -> Vec<u8> {
-    let sealed = std::env::var_os("SMOOTH_HOME").is_none().then(|| crypt(&plain, true)).flatten();
-    sealed.map_or(plain, |s| [MARK, &s].concat())
+/// Always encrypt, including portable homes. A failed seal must never reach disk.
+pub fn seal(plain: Vec<u8>) -> Result<Vec<u8>> {
+    seal_with(plain, |b| crypt(b, true))
+}
+fn seal_with(plain: Vec<u8>, encrypt: impl FnOnce(&[u8]) -> Option<Vec<u8>>) -> Result<Vec<u8>> {
+    encrypt(&plain).map(|s| [MARK, &s].concat()).ok_or_else(|| Error::other("Clipboard encryption failed"))
 }
 /// An error if it was sealed by another user, or on another computer.
 pub fn unseal(b: Vec<u8>) -> Result<Vec<u8>> {
@@ -57,7 +59,8 @@ mod tests {
     use super::*;
     #[test]
     fn only_what_is_sealed_is_opened() {
-        let sealed = seal(b"a secret".to_vec());
+        let sealed = seal(b"a secret".to_vec()).unwrap();
+        assert!(seal_with(b"sensitive".to_vec(), |_| None).is_err());
         assert!(sealed.starts_with(MARK) && !sealed.windows(6).any(|w| w == b"secret"));
         assert_eq!(unseal(sealed.clone()).unwrap(), b"a secret");
         assert_eq!(unseal(b"[]".to_vec()).unwrap(), b"[]");

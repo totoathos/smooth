@@ -1121,13 +1121,10 @@ impl App {
             }
             Tick::Update => {
                 if self.st.cfg.general.updates {
-                    if !self.st.update.busy() {
-                        crate::update::look(&self.link);
-                    }
+                    crate::update::look(&self.link);
                     self.after(Tick::Update, LOOK);
                 }
             }
-            Tick::Clean if self.st.update.busy() => {}
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
             Tick::Reread => self.reread(),
@@ -1890,24 +1887,6 @@ impl App {
             // Not at once, as many write in pieces.
             Msg::MoreLimits => self.after(Tick::Limits, 1000),
             Msg::Release(a) => self.newest(a),
-            Msg::Fetched(v) => {
-                if st.update.busy() {
-                    st.update.stage = Stage::Fetching(v);
-                    self.dirty |= topic::UPDATE;
-                }
-            }
-            Msg::Updated(Ok(())) => {
-                st.update.stage = Stage::Ready;
-                self.dirty |= topic::UPDATE;
-                self.quit();
-            }
-            Msg::Updated(Err(e)) => {
-                if self.panel() != Some(&What::Update) {
-                    self.say(tr("That did not work"), &e);
-                }
-                self.st.update.stage = Stage::Failed(e);
-                self.dirty |= topic::UPDATE;
-            }
             Msg::Agents(by, now, files) => {
                 if st.cfg.alerts.of(by) != Agents::Off {
                     self.agents[by as usize].files = files;
@@ -3382,11 +3361,9 @@ impl App {
         }
     }
     pub fn look_for_update(&mut self) {
-        if !self.st.update.busy() {
-            self.st.update.stage = Stage::Looking;
-            self.dirty |= topic::UPDATE;
-            crate::update::look(&self.link);
-        }
+        self.st.update.stage = Stage::Looking;
+        self.dirty |= topic::UPDATE;
+        crate::update::look(&self.link);
         if self.st.cfg.general.updates {
             // The only start there is when this was switched on after the program had started.
             self.later(Tick::Update, LOOK);
@@ -3394,9 +3371,6 @@ impl App {
     }
     fn newest(&mut self, a: Answer) {
         let u = &mut self.st.update;
-        if u.busy() {
-            return;
-        }
         let asked = u.stage == Stage::Looking;
         u.stage = Stage::Rest;
         match a {
@@ -3655,7 +3629,7 @@ impl App {
         let (st, to) = (&self.st, &self.writer);
         let mut ok = true;
         if u.config {
-            ok &= st.cfg.text().and_then(|t| to.write(file(CONFIG), t.into_bytes(), |b| b)).is_ok();
+            ok &= st.cfg.text().and_then(|t| to.write(file(CONFIG), t.into_bytes(), Ok)).is_ok();
         }
         if u.todos {
             ok &= to.save(file(TODOS), &st.todos).is_ok();
