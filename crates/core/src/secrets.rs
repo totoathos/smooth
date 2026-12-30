@@ -34,10 +34,32 @@ const NAMES: [&str; 14] =
 
 /// Is this text a secret, or is there one in it?
 pub fn looks_secret(text: &str) -> bool {
-    let head = text.char_indices().nth(20_000).map_or(text, |(i, _)| &text[..i]).trim();
-    // An address may have something of the kind in it, and is still an address.
-    let words = head.split_whitespace().filter(|w| !w.contains("://"));
-    private_key(head) || words.flat_map(|w| w.split(|c: char| !(c.is_ascii_alphanumeric() || "-_.".contains(c)))).any(key) || bearer(head) || given(head)
+    // Do not retain text whose entire contents we did not inspect.
+    if text.char_indices().nth(20_000).is_some() {
+        return true;
+    }
+    let head = text.trim();
+    let words = head.split_whitespace();
+    private_key(head)
+        || words.clone().any(secret_url)
+        || words.flat_map(|w| w.split(|c: char| !(c.is_ascii_alphanumeric() || "-_.".contains(c)))).any(key)
+        || bearer(head)
+        || head.lines().flat_map(|line| line.split(';')).any(given)
+}
+/// Credentials in URL userinfo and recognized query parameters are sensitive too.
+fn secret_url(word: &str) -> bool {
+    let Some((_, rest)) = word.split_once("://") else { return false };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.contains('@') {
+        return true;
+    }
+    let query = rest.split_once('?').map_or("", |(_, q)| q.split('#').next().unwrap_or(""));
+    query.split('&').any(|p| {
+        let Some((name, value)) = p.split_once('=') else { return false };
+        let name = name.replace(['_', '-'], "").to_ascii_lowercase();
+        !value.is_empty() && (NAMES.contains(&name.as_str())
+            || matches!(name.as_str(), "key" | "token" | "sig" | "signature" | "code"))
+    })
 }
 
 /// The beginning of a private key, with something behind it.
@@ -72,6 +94,7 @@ fn bearer(t: &str) -> bool {
 
 /// One line that gives a secret its value: `DB_PASSWORD=…`, `"apiKey": "…"`, `$env:API_KEY = "…"`.
 fn given(t: &str) -> bool {
+    let t = t.trim();
     if t.lines().count() != 1 {
         return false;
     }
@@ -87,7 +110,8 @@ fn given(t: &str) -> bool {
     let name = name.replace(['_', '-', '.'], "").to_ascii_lowercase();
     // `<yours>`, `${NAME}` and `read(name)` are only where it goes.
     let place = value.contains(['<', '(', '{', '[', '$']) || value.contains(char::is_whitespace);
-    NAMES.iter().any(|n| name.ends_with(n)) && value.len() >= 8 && !place && mixed(value, 1)
+    let example = matches!(value, "string" | "required") || value.starts_with("process.env.");
+    NAMES.iter().any(|n| name.ends_with(n)) && !value.is_empty() && !place && !example
 }
 
 #[cfg(test)]
@@ -114,6 +138,12 @@ mod tests {
             format!("Here is the token, mind it: {}.", made("glpat-", 20)),
             format!("SERVICE_KEY=\"{}\"\nPORT=80", made("sk-", 48)),
             "DB_PASSWORD=hunter2hunter2".into(),
+            "PORT=80\nDB_PASSWORD=hunter2hunter2".into(),
+            "postgres://user:example-password@localhost/db".into(),
+            "https://example.org/calendar?token=example-secret".into(),
+            "https://a.example/reset?password=1&next=token".into(),
+            "SERVER=localhost;DB_PASSWORD=abc".into(),
+            "DB_PASSWORD=lettersOnly".into(),
             "export CLIENT_SECRET='9f8e7d6c5b4a'".into(),
             "\"apiKey\": \"abcd1234efgh\",".into(),
             "$env:API_KEY = \"abcd1234efgh\"".into(),
@@ -130,13 +160,12 @@ mod tests {
     #[test]
     fn keeps_everything_else() {
         let link = format!("https://a.example/map?key={}", made("AIza", 35));
+        assert!(looks_secret(&link));
         for t in [
             "",
             "Hello, this is an ordinary message with a few words in it",
             "be6c3218a0d94c1f7be2239f4d5a6b7c8d9e0f12",
             "https://a.example/owner/repo/commit/be6c3218a0d94c1f7be2239f4d5a6b7c8d9e0f12",
-            &link,
-            "https://a.example/reset?password=1&next=token",
             "550e8400-e29b-41d4-a716-446655440000",
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  smooth.exe",
             "DE89 3704 0044 0532 0130 00",
@@ -167,8 +196,8 @@ mod tests {
         }
     }
     #[test]
-    fn a_book_is_read_only_at_its_beginning() {
+    fn oversized_text_is_not_retained() {
         let far = "ż ".repeat(20_000) + &made("ghp_", 36);
-        assert!(!looks_secret(&far));
+        assert!(looks_secret(&far));
     }
 }

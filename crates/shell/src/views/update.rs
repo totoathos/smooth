@@ -78,41 +78,14 @@ pub fn draw(ui: &mut Ui) {
         if h > 0.0 {
             ui.out.body = Some((a, h));
         }
-        if !u.busy() {
-            let label = tr("All changes");
-            let w = ui.p.measure(label, 13.0, 600) + 26.0;
-            // The words, not the invisible button, line up with what is above.
-            foot.x -= 13.0;
-            foot.w += 13.0;
-            ui.button(foot.cut_left(w), None, label, Kind::Quiet, Act::Url(r.page.clone()));
-        }
-    }
-    let part = match u.stage {
-        Stage::Fetching(v) => Some((v, tr("Fetching the new version"))),
-        Stage::Ready => Some((1.0, tr("Starting it"))),
-        _ => None,
-    };
-    if let Some((v, label)) = part {
-        // The button has become as wide as the work is long, and fills up.
-        let r = foot;
-        let done = r.w * v;
-        for (x, w, back, ink) in [(done, r.w - done, c.track, c.text), (0.0, done, c.accent, c.on_accent)] {
-            ui.p.clip(rect(r.x + x, r.y, w, r.h));
-            ui.p.fill(r, 14.0, back);
-            ui.center(label, r, 13.0, 600, ink);
-            ui.p.unclip();
-        }
-        let s = ui.spot(r, label, 14.0, Act::None);
-        (s.role, s.value, s.glow) = (Role::Progress, v, None);
-        return;
     }
     let mut last = |label: &str, kind, act| {
         let w = (ui.p.measure(label, 13.0, 600) + 36.0).max(92.0);
         ui.button(foot.cut_right(w), None, label, kind, act);
         foot.cut_right(6.0);
     };
-    if newer {
-        last(if matches!(u.stage, Stage::Failed(_)) { tr("Try again") } else { tr("Update now") }, Kind::Primary, Act::Update);
+    if let Some(r) = u.newer() {
+        last(tr("All changes"), Kind::Primary, Act::Url(r.page.clone()));
         last(tr("Not now"), Kind::Quiet, Act::Close);
     } else {
         last(tr("Close"), Kind::Normal, Act::Close);

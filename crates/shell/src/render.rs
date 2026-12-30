@@ -283,7 +283,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "update" | "updating" | "updated" | "stuck" => {
             st.update = new_version(name != "updated");
             match name {
-                "updating" => st.update.stage = Stage::Fetching(0.46),
+                "updating" => st.update.stage = Stage::Looking,
                 "stuck" => st.update.stage = Stage::Failed(tr("What arrived is not what was published").into()),
                 _ => {}
             }

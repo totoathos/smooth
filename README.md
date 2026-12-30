@@ -217,6 +217,10 @@ Release build, Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11 build 26300, Dece
 The interface sleeps between events, and the compositor moves things at the refresh rate of each screen without it. Processor
 time at rest comes from reading the load for the islands every two seconds, and from the sound wave while music plays.
 
+## Hardened fork
+
+This fork changes sensitive features to opt-in defaults and removes in-app executable updates. See [the security changes and verification guide](docs/HARDENING.md) before installing or enabling integrations. The upstream behavior described elsewhere in this document may differ.
+
 ## Privacy
 
 There is no telemetry and no account. One thing is on from the start, and can be switched off under *Settings → About*: a few times a

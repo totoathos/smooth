@@ -1092,17 +1092,17 @@ impl Default for General {
             name: String::new(),
             size: 100.0,
             replace_taskbar: true,
-            win_key: true,
-            alt_tab: true,
-            media_keys: true,
-            clips_key: true,
-            search_key: true,
+            win_key: false,
+            alt_tab: false,
+            media_keys: false,
+            clips_key: false,
+            search_key: false,
             clock: Clock::Auto,
             week: Week::Auto,
             calendar: Calendar::Gregorian,
             second_calendar: Calendar::Off,
             welcomed: false,
-            updates: true,
+            updates: false,
         }
     }
 }
@@ -1284,13 +1284,13 @@ impl Default for Alerts {
             only_ours: false,
             flashing: false,
             screen: TellOn::All,
-            codes: true,
+            codes: false,
             over_full: false,
             seconds: 6,
             agents: Agents::Off,
             copilot: Agents::Off,
             opencode: Agents::Off,
-            shots: true,
+            shots: false,
             downloads: false,
             muted: vec![],
             no_flash: vec![],
@@ -1304,16 +1304,16 @@ impl Default for Games {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { github: String::new(), calendars: vec![], clipboard: true, skip_secrets: true, forget_days: 0, remember: Stash::OTHERS }
+        Self { github: String::new(), calendars: vec![], clipboard: false, skip_secrets: true, forget_days: 1, remember: Stash::OTHERS }
     }
 }
 
 impl Default for Ai {
     fn default() -> Self {
         Self {
-            t3: true,
-            claude: true,
-            codex: true,
+            t3: false,
+            claude: false,
+            codex: false,
             ask_claude: false,
             ask_codex: false,
             orca: false,
@@ -1491,6 +1491,14 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn privacy_defaults_are_opt_in() {
+        let c = Config::default();
+        assert!(!c.feeds.clipboard && c.feeds.skip_secrets && c.feeds.forget_days == 1);
+        assert!(!c.general.updates && !c.general.win_key && !c.general.alt_tab && !c.general.media_keys && !c.general.clips_key);
+        assert!(!c.ai.t3 && !c.ai.claude && !c.ai.codex && !c.ai.ask_claude && !c.ai.ask_codex);
+        assert!(!c.alerts.codes && !c.alerts.shots);
+    }
     #[test]
     fn a_reset_touches_only_what_it_names() {
         let mut c = Config::default();
