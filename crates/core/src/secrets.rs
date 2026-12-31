@@ -57,8 +57,7 @@ fn secret_url(word: &str) -> bool {
     query.split('&').any(|p| {
         let Some((name, value)) = p.split_once('=') else { return false };
         let name = name.replace(['_', '-'], "").to_ascii_lowercase();
-        !value.is_empty() && (NAMES.contains(&name.as_str())
-            || matches!(name.as_str(), "key" | "token" | "sig" | "signature" | "code"))
+        !value.is_empty() && (NAMES.contains(&name.as_str()) || matches!(name.as_str(), "key" | "token" | "sig" | "signature" | "code"))
     })
 }
 
