@@ -946,3 +946,5 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+External CLI queries require an explicitly pinned executable and SHA-256 (see the hardening guide). = Zewnętrzne zapytania CLI wymagają jawnie wskazanego pliku wykonywalnego i jego skrótu SHA-256 (zobacz przewodnik po wzmacnianiu zabezpieczeń).
+Checks upstream releases only. This fork does not install updates. = Sprawdza tylko wydania projektu źródłowego. Ten fork nie instaluje aktualizacji.

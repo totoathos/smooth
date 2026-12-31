@@ -950,3 +950,5 @@ km/h = km/h
 20 s = 20 dtk
 Auto = Auto
 Every app = Semua aplikasi
+External CLI queries require an explicitly pinned executable and SHA-256 (see the hardening guide). = Kueri CLI eksternal memerlukan berkas program yang dipatok secara eksplisit beserta SHA-256-nya (lihat panduan penguatan keamanan).
+Checks upstream releases only. This fork does not install updates. = Hanya memeriksa rilis upstream. Fork ini tidak memasang pembaruan.

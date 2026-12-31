@@ -947,3 +947,5 @@ km/h = किमी/घं
 20 s = 20 से
 Auto = स्वतः
 Every app = सभी ऐप्स
+External CLI queries require an explicitly pinned executable and SHA-256 (see the hardening guide). = बाहरी CLI क्वेरी के लिए स्पष्ट रूप से निर्धारित निष्पादन योग्य फ़ाइल और उसका SHA-256 हैश आवश्यक है (सुरक्षा सुदृढ़ीकरण मार्गदर्शिका देखें)।
+Checks upstream releases only. This fork does not install updates. = केवल मूल परियोजना के रिलीज़ की जाँच करता है। यह फोर्क अपडेट इंस्टॉल नहीं करता।
