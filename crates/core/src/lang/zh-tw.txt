@@ -950,3 +950,5 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自動
+External CLI queries require an explicitly pinned executable and SHA-256 (see the hardening guide). = 外部 CLI 查詢需要明確固定的執行檔及其 SHA-256 雜湊值（請參閱安全強化指南）。
+Checks upstream releases only. This fork does not install updates. = 僅檢查上游版本。此分支不會安裝更新。

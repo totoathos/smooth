@@ -949,3 +949,5 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+External CLI queries require an explicitly pinned executable and SHA-256 (see the hardening guide). = 외부 CLI 쿼리에는 명시적으로 고정된 실행 파일과 해당 SHA-256 해시가 필요합니다(보안 강화 가이드 참조).
+Checks upstream releases only. This fork does not install updates. = 원본 프로젝트의 릴리스만 확인합니다. 이 포크는 업데이트를 설치하지 않습니다.

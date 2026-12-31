@@ -955,3 +955,5 @@ km/h = km/h
 20 s = 20 s
 Auto = Auto
 Every app = Totes
+External CLI queries require an explicitly pinned executable and SHA-256 (see the hardening guide). = Les consultes CLI externes requereixen un executable fixat explícitament i el seu SHA-256 (vegeu la guia de reforç de seguretat).
+Checks upstream releases only. This fork does not install updates. = Només comprova les versions del projecte original. Aquesta bifurcació no instal·la actualitzacions.

@@ -952,3 +952,5 @@ km/h = กม./ชม.
 20 s = 20 วินาที
 Auto = อัตโนมัติ
 Every app = ทุกแอป
+External CLI queries require an explicitly pinned executable and SHA-256 (see the hardening guide). = การค้นหาผ่าน CLI ภายนอกต้องระบุไฟล์ปฏิบัติการที่ตรึงไว้อย่างชัดเจนและค่าแฮช SHA-256 ของไฟล์นั้น (ดูคู่มือเสริมความปลอดภัย)
+Checks upstream releases only. This fork does not install updates. = ตรวจสอบเฉพาะรุ่นที่เผยแพร่โดยโครงการต้นทาง ฟอร์กนี้จะไม่ติดตั้งการอัปเดต

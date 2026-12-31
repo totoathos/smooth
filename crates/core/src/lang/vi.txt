@@ -952,3 +952,5 @@ km/h = km/h
 10 s = 10 giây
 20 s = 20 giây
 Auto = Tự động
+External CLI queries require an explicitly pinned executable and SHA-256 (see the hardening guide). = Truy vấn CLI bên ngoài yêu cầu tệp thực thi được ghim rõ ràng và mã SHA-256 của tệp (xem hướng dẫn tăng cường bảo mật).
+Checks upstream releases only. This fork does not install updates. = Chỉ kiểm tra các bản phát hành của dự án gốc. Bản phân nhánh này không cài đặt bản cập nhật.
