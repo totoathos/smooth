@@ -25,4 +25,8 @@ cargo audit
 
 Test in an isolated VM with dummy clipboard data: turn clipboard history on, confirm files are DPAPI-sealed, check the one-day retention default, and ensure a failed seal leaves previous data untouched. Check that release notices only open the upstream page in a browser, not an executable. Test the CLI integration with absent, mismatched and correct pins.
 
-This change set is a draft until Windows CI passes. It has not been compiled in the Linux workspace used to prepare it.
+The Windows CI for the hardening changes passed. The release workflow also tests and builds both Windows architectures before publishing. CI and provenance attestations do not replace the manual VM checks above or a full security audit.
+
+## Publishing
+
+From the repository's Actions tab, run the `release` workflow on `main` with a tag such as `v0.7.1-hardened.1`; alternatively push that tag on a reviewed commit. The tag's base version must match `Cargo.toml`. The executable reports the base upstream version (0.7.1 for this release). Both x64 and ARM64 builds and tests must pass, then the workflow creates a release with the executables, `SHA256SUMS.txt`, and GitHub build provenance. It does not overwrite existing release assets or post to the upstream Discord. The binaries remain unsigned unless a separately managed code-signing identity is added.

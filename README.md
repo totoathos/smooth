@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="The bar over three wallpapers: its glass takes their colours while the pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth</h1>
-<p align="center">A shell for Windows 11: a floating bar of glass islands, and one pill that grows into whatever you need.</p>
-<p align="center"><a href="https://github.com/fursonek/smooth/releases/latest">Download</a> · <a href="https://discord.gg/ypYdthMUR6">Discord</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center">A security-hardened fork of Smooth, a shell for Windows 11.</p>
+<p align="center"><a href="https://github.com/totoathos/smooth/releases/latest">Download</a> · <a href="https://github.com/fursonek/smooth">Upstream project</a> · <a href="CHANGELOG.md">What is new</a></p>
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.jpg)
 
@@ -11,7 +11,7 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 > **State: 0.7, early.** It runs, and it is careful with your taskbar, but it is young, so expect
 > rough edges. `smooth --try` starts it next to the normal taskbar and changes nothing.
 
-<p align="center"><a href="https://discord.gg/ypYdthMUR6"><img src="docs/images/discord.webp" width="100%" alt="Join us on Discord: get help, show your desktop, talk to the people who build it"></a></p>
+This is an independent fork of [fursonek/smooth](https://github.com/fursonek/smooth). All original credits and licensing are retained. See [the hardening guide](docs/HARDENING.md) for changes and limitations.
 
 ## What it does
 
@@ -163,7 +163,7 @@ Replacing a part of the system is only acceptable if it can never leave you with
 
 ## Getting it
 
-Download `smooth.exe` from the [latest release](https://github.com/fursonek/smooth/releases/latest), or `smooth-arm64.exe` for a PC with
+Download `smooth.exe` from the [latest release](https://github.com/totoathos/smooth/releases/latest), or `smooth-arm64.exe` for a PC with
 an ARM processor. It is one file:
 
 ```
@@ -178,18 +178,16 @@ The file is not signed, so Windows may warn about it the first time. To build it
 Visual Studio C++ build tools, and run `cargo build --release`; the program is then in `target\release`.
 
 **If Microsoft Defender calls it a trojan**, first check that your file is the published one. In PowerShell, this should print the sum
-that the [release page](https://github.com/fursonek/smooth/releases) shows next to the file:
+listed in `SHA256SUMS.txt` on the [fork's release page](https://github.com/totoathos/smooth/releases):
 
 ```
 (Get-FileHash .\smooth.exe -Algorithm SHA256).Hash
 ```
 
-If it differs, do not run the file. If it is the same, you have the published file, and Microsoft can look at it again: send it as
-a [suspected false alarm](https://www.microsoft.com/wdsi/filesubmission), with the name Defender gave. Names that end in `!ml` come from
-machine learning and not from a known virus, but only Microsoft can take the detection back. Please leave Defender switched on.
+If it differs, do not run the file. A matching hash confirms that the file matches the published artifact, not that it is free of malware. If Defender flags it, do not bypass the warning; investigate the detection and, if appropriate, submit it to [Microsoft for analysis](https://www.microsoft.com/wdsi/filesubmission). Leave Defender switched on.
 
-From 0.6.0 on, each release also carries a proof that GitHub built it from this source:
-`gh attestation verify smooth.exe -R fursonek/smooth`.
+The hardened fork's release workflow publishes build provenance attestations. Verify the downloaded executable with:
+`gh attestation verify smooth.exe -R totoathos/smooth`. This confirms provenance, not safety or Authenticode signing.
 
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it, with everything it added elsewhere. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand, and a change counts as soon as the file is saved. They are only deleted if you say so.
@@ -197,9 +195,7 @@ From 0.6.0 on, each release also carries a proof that GitHub built it from this 
 
 Needs Windows 11, on x64 or ARM64. It is made on build 26300 and used on others.
 
-**Updates** come from inside. When there is a new version, the pill says so; a click shows what is new, and *Update now* brings
-it. Smooth is back within a second or two, with the timer still running. If the new version does not start, the old one takes its place
-again. Nothing is installed without that click, and *Settings → About* has a switch to stop looking.
+**Updates:** this fork does not download or install executable updates in-app. Optional upstream release notices only link to the original project. Download new hardened builds from this fork's releases, verify their SHA-256 and provenance, and install manually. Back up your settings first.
 
 ## What it costs
 
@@ -223,9 +219,7 @@ This fork changes sensitive features to opt-in defaults and removes in-app execu
 
 ## Privacy
 
-There is no telemetry and no account. One thing is on from the start, and can be switched off under *Settings → About*: a few times a
-day Smooth asks GitHub whether there is a new version. GitHub sees what it sees of every visitor, an address and the name of the program. Everything
-else talks to the network only once you switch it on:
+There is no telemetry and no account. Upstream version checks are disabled by default in fresh configurations, and can be enabled under *Settings → About*. GitHub sees the connection address and request metadata when enabled. Optional network integrations are listed below; review existing settings when migrating:
 
 | | |
 |---|---|
@@ -328,5 +322,3 @@ The program is free software under the [GNU GPL, version 3](LICENSE). `motion`, 
 MIT or Apache 2.0. Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0.
 
 Smooth is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.
-
-esto es un test para el ci

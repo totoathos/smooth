@@ -1,24 +1,35 @@
 name: release
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*-hardened.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (base version must match Cargo.toml)"
+        required: true
+        default: "v0.7.1-hardened.1"
+        type: string
 
 permissions: {}
 
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 env:
-  TAG: ${{ github.ref_name }}
+  TAG: ${{ inputs.tag || github.ref_name }}
+  RUSTFLAGS: -Dwarnings -Ctarget-feature=+crt-static
 
 jobs:
-  # Everything that runs code of others, such as the build scripts of libraries, happens here and may only read.
   build:
+    if: github.repository == 'totoathos/smooth' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { os: windows-latest, file: smooth.exe }
           - { os: windows-11-arm, file: smooth-arm64.exe }
     runs-on: ${{ matrix.os }}
-    # Nobody waits for a version because the one for ARM64 did not work out.
-    continue-on-error: ${{ matrix.file != 'smooth.exe' }}
     permissions:
       contents: read
     defaults:
@@ -28,31 +39,41 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: The tag, the program and the changelog agree
+          fetch-depth: 0
+      - name: Verify release tag and source
         run: |
-          v="${TAG#v}"
-          grep -qx "version = \"$v\"" Cargo.toml
-          awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
-          grep -q '[^[:space:]]' notes.md
-      - run: rustup update stable --no-self-update && rustup default stable
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-hardened\.[1-9][0-9]*$ ]]
+          base="${TAG#v}"
+          base="${base%-hardened.*}"
+          tr -d '\r' < Cargo.toml | grep -Fx "version = \"$base\""
+          git merge-base --is-ancestor HEAD origin/main
+      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked --keep-going
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked -p smooth-shell
-      - name: It says what it should
-        run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
-      - name: It starts on a fresh Windows, without the Visual C++ runtime
+      - name: Verify executable version
+        run: |
+          base="${TAG#v}"
+          base="${base%-hardened.*}"
+          test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth $base"
+      - name: Check for Visual C++ runtime dependency
         run: "! grep -aqi vcruntime140 target/release/smooth.exe"
-      - run: mkdir out && cp target/release/smooth.exe "out/$FILE" && cd out && sha256sum -t "$FILE" > "$FILE.sha256"
+      - name: Prepare executable and checksum
         env:
           FILE: ${{ matrix.file }}
-      - if: matrix.file == 'smooth.exe'
-        run: cp notes.md out
+        run: |
+          mkdir out
+          cp target/release/smooth.exe "out/$FILE"
+          cd out
+          sha256sum "$FILE" > "$FILE.sha256"
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.file }}
           path: out
           if-no-files-found: error
 
-  # Only this may write, and it runs nothing but the steps below.
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -63,35 +84,47 @@ jobs:
       artifact-metadata: write
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
           merge-multiple: true
           path: out
-      - run: cat smooth*.sha256 > SHA256SUMS.txt && sha256sum --check --strict SHA256SUMS.txt
+      - name: Verify both build artifacts
         working-directory: out
+        run: |
+          set -euo pipefail
+          test -s smooth.exe
+          test -s smooth-arm64.exe
+          cat smooth.exe.sha256 smooth-arm64.exe.sha256 > SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
       - name: Attest build provenance
         uses: actions/attest@v4
         with:
           subject-path: out/smooth*.exe
-      # Running copies look for the file with the name for their processor, and compare it with the sum GitHub keeps.
-      # When a build that failed is run again, the version is out already and only gets the missing file.
-      - id: release
+      - name: Publish a new release (never overwrite)
+        shell: bash
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" out/smooth*.exe out/SHA256SUMS.txt --clobber
-          else
-            gh release create "$TAG" out/smooth*.exe out/SHA256SUMS.txt --verify-tag --title "Smooth ${TAG#v}" --notes-file out/notes.md
-            echo new=true >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite it."
+            exit 1
           fi
-      # The version is out by now, so a Discord that does not answer must not make this look like a failure.
-      - name: Tell the Discord server
-        if: steps.release.outputs.new == 'true'
-        continue-on-error: true
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-        run: python3 .github/announce.py "$TAG" out/notes.md
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if ! gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA"
+            fi
+          fi
+          tagged_sha="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          test "$tagged_sha" = "$GITHUB_SHA"
+          cat > notes.md <<'EOF'
+          Independent security-hardened fork of fursonek/smooth.
+
+          Fresh settings use opt-in defaults for sensitive features. Clipboard persistence fails closed on encryption errors. In-app executable updates are removed and external AI CLI queries require explicitly pinned executables and hashes.
+
+          Downloads: smooth.exe (x64), smooth-arm64.exe (ARM64), and SHA256SUMS.txt. Both builds passed the release workflow's checks. Build provenance can be verified with GitHub CLI. Binaries are not Authenticode-signed.
+
+          Review docs/HARDENING.md for limitations before installing. This release is not a guarantee against malware or other security issues.
+          EOF
+          gh release create "$TAG" out/smooth.exe out/smooth-arm64.exe out/SHA256SUMS.txt --verify-tag --title "Smooth ${TAG#v} — Security Hardened" --notes-file notes.md
